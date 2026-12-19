@@ -1,73 +1,74 @@
-$(document).ready(function() {
-    // Keep track of the last known transaction hash
-    let lastTransactionHash = "";
+const form = document.getElementById("walletForm");
+const statusMessage = document.getElementById("lookupStatus");
+const transactionList = document.getElementById("transactionList");
 
-    function fetchTransactions(walletAddress, network) {
-        const apiEndpoint = network === "ethereum" ? "/get_ethereum_transactions" : "/get_polygon_transactions";
+let activeLookup;
+let refreshTimer;
 
-        $.ajax({
-            url: apiEndpoint,
-            type: "POST",
-            data: { walletAddress: walletAddress },
-            success: function(data) {
-                const transactionList = $("#transactionList");
+function formatTimes() {
+    for (const element of transactionList.querySelectorAll(".transaction-time")) {
+        const timestamp = element.dataset.timestamp;
+        const date = new Date(Number(timestamp) * 1000);
+        element.textContent = /^\d+$/.test(timestamp) && Number.isFinite(date.getTime())
+            ? date.toLocaleString()
+            : "Unavailable";
+    }
+}
 
-                // Extract the transaction hashes from the new data
-                const newTransactionHashes = $(data).find(".transaction-hash").map(function() {
-                    return $(this).text();
-                }).get();
+form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(refreshTimer);
+    activeLookup?.abort();
+    const lookup = new AbortController();
+    activeLookup = lookup;
+    const fields = new URLSearchParams(new FormData(form));
+    fields.set("walletAddress", fields.get("walletAddress").trim());
 
-                if (newTransactionHashes.length > 0) {
-                    // Get the latest transaction hash
-                    const newTransactionHash = newTransactionHashes[0];
+    transactionList.replaceChildren();
+    statusMessage.textContent = "Loading transactions…";
+    let lastHash;
 
-                    if (newTransactionHash !== lastTransactionHash) {
-                        // New transaction detected, show an alert
-                        const senderAddress = $(data).find(".sender-address").first().text();
-                        const receiverAddress = $(data).find(".receiver-address").first().text();
-                        showAlert("New transaction detected!", senderAddress, receiverAddress);
+    async function refresh() {
+        let retry = true;
+        try {
+            const response = await fetch(form.action, {
+                method: "POST",
+                body: fields,
+                signal: lookup.signal,
+            });
+            const body = await response.text();
+            if (lookup.signal.aborted) return;
 
-                        // Update the last known transaction hash
-                        lastTransactionHash = newTransactionHash;
-                    }
-                }
-
-                // Update the transaction list
-                transactionList.html(data);
-
-                // Reverse the order of transactions and update transaction times
-                const reversedTransactions = transactionList.children().get().reverse();
-                transactionList.empty().append(reversedTransactions);
-                updateTransactionTimes();
+            if (!response.ok) {
+                retry = response.status >= 500 && response.status !== 503;
+                const message = response.headers.get("content-type")?.startsWith("text/plain") && body.trim();
+                throw new Error(message || `Lookup failed (HTTP ${response.status}).`);
             }
-        });
+
+            transactionList.innerHTML = body;
+            formatTimes();
+            const latest = transactionList.querySelector(".transaction");
+            const hash = latest?.querySelector(".transaction-hash").textContent;
+            if (hash && lastHash !== undefined && hash !== lastHash) {
+                const sender = latest.querySelector(".sender-address").textContent;
+                const receiver = latest.querySelector(".receiver-address").textContent;
+                statusMessage.textContent = `New transaction detected. Sender: ${sender}. Receiver: ${receiver}.`;
+            } else {
+                statusMessage.textContent = "";
+            }
+            lastHash = hash || "";
+        } catch (error) {
+            if (lookup.signal.aborted) return;
+            transactionList.replaceChildren();
+            statusMessage.textContent = error instanceof TypeError
+                ? "Could not reach the wallet tracker. Check your connection."
+                : error.message;
+        } finally {
+            if (!lookup.signal.aborted && retry) {
+                refreshTimer = setTimeout(refresh, 10000);
+            }
+        }
     }
 
-    function showAlert(message, sender, receiver) {
-        // Create an alert message that includes sender and receiver addresses
-        const alertMessage = `New transaction detected!\nSender: ${sender}\nReceiver: ${receiver}`;
-
-        // Display a simple alert popup with the message
-        alert(alertMessage);
-    }
-
-    function updateTransactionTimes() {
-        // Format and display transaction times
-        $(".transaction").each(function() {
-            const timestamp = parseInt($(this).find(".transaction-time").data("timestamp"));
-            const formattedTime = new Date(timestamp * 1000).toLocaleString();
-            $(this).find(".transaction-time").text(formattedTime);
-        });
-    }
-
-    $("#walletForm").on("submit", function(e) {
-        e.preventDefault();
-        const walletAddress = $("#walletAddress").val();
-        const network = $("#networkSelect").val();
-        fetchTransactions(walletAddress, network);
-        setInterval(() => fetchTransactions(walletAddress, network), 10000);
-    });
-
-    // Initial call to update transaction times on page load
-    updateTransactionTimes();
+    refresh();
 });

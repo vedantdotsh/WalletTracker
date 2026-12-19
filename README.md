@@ -1,24 +1,17 @@
 # WalletTracker
 
-WalletTracker is a small project for tracking wallet or expense-related information. This README gives the repository a clearer landing page and should be expanded with screenshots, setup steps, and feature details as the project evolves.
+Look up the latest 100 normal Ethereum transactions or Polygon ERC-20 transfers for a public wallet address. Results are ordered newest first.
 
-## Project Status
+## Local setup
 
-This appears to be an early or lightweight project. The next improvement should be documenting the exact app behavior and how someone can run it locally.
+Create a Python virtual environment, activate it, and install the dependencies with `python -m pip install -r requirements.txt`. Set `ETHERSCAN_API_KEY` in the environment that starts Flask. Both networks use an Etherscan V2 key with access to the selected chain. [Etherscan migration guide](https://docs.etherscan.io/v2-migration)
 
-## Suggested Setup
+Run `python app.py` and open [WalletTracker on localhost](http://127.0.0.1:5000). Enter a public address, select the network, and choose **Track**.
 
-1. Clone the repository.
-2. Open the main project file or serve the project folder locally.
-3. Update this section with the exact command or browser entrypoint once confirmed.
+## Verification
 
-## Recommended Next Steps
-
-- Add screenshots of the tracker interface.
-- Document the data model and main user actions.
-- Add exact local setup/run instructions.
-- Rename the default branch from `master` to `main` in GitHub repository settings if you want modern branch naming.
-
-API keys are read from the `ETHERSCAN_API_KEY` and `POLYGONSCAN_API_KEY` environment variables.
-Set them in your environment before starting the app; `.env.example` lists the required names.
-A missing key returns a clear error when requesting transactions for that network.
+Run `python -m unittest discover -s tests` for offline route and provider tests.
+To check the live explorer, set `ETHERSCAN_API_KEY` and `WALLETTRACKER_LIVE=1`
+in the environment for that run only. The optional test requests public burn
+address activity for both networks, verifies descending timestamps and checks
+the result limit. Both chains must be available to the supplied account.

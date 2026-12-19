@@ -1,13 +1,33 @@
-<div id="alerts"></div>
-
+{% macro amount(tx) -%}
+    {%- set value = tx.get('value', '')|string -%}
+    {%- set ethereum = tx.network == 'ethereum' -%}
+    {%- set unit = 'ETH' if ethereum else (tx.tokenSymbol or 'tokens') -%}
+    {%- set scale = '18' if ethereum else tx.get('tokenDecimal', '')|string -%}
+    {%- if not value.isascii() or not value.isdecimal() -%}
+        Unavailable
+    {%- elif not scale.isascii() or not scale.isdecimal() or scale|length > 3 or scale|int > 255 -%}
+        {{ value }} base units ({{ unit }})
+    {%- else -%}
+        {%- set places = scale|int -%}
+        {%- set digits = (value.lstrip('0') or '0').zfill(places + 1) -%}
+        {%- if places -%}
+            {%- set fraction = digits[-places:].rstrip('0') -%}
+            {{ digits[:-places] }}{{ '.' ~ fraction if fraction else '' }}
+        {%- else -%}
+            {{ digits }}
+        {%- endif %} {{ unit }}
+    {%- endif -%}
+{%- endmacro %}
 {% for tx in transactions %}
-<div class="transaction">
-    <p>Tx Hash: {{ tx['hash'] }}</p>
-    <p>Block Number: {{ tx['blockNumber'] }}</p>
-    <p class="sender-address">Sender: {{ tx['from'] }}</p>
-    <p class="receiver-address">Receiver: {{ tx['to'] }}</p>
-    <p>Value (wei): {{ tx['value'] }}</p>
-    <p>Network: {{ tx['network'] }}</p>
-    <p>Time: <span class="transaction-time" data-timestamp="{{ tx['timeStamp'] }}"></span></p>
-</div>
+<article class="transaction">
+    <p>Tx Hash: <span class="transaction-hash">{{ tx.hash }}</span></p>
+    <p>Block Number: {{ tx.blockNumber }}</p>
+    <p>Sender: <span class="sender-address">{{ tx['from'] }}</span></p>
+    <p>Receiver: <span class="receiver-address">{{ tx['to'] }}</span></p>
+    <p>Value: {{ amount(tx) }}</p>
+    <p>Network: {{ tx.network|capitalize }}</p>
+    <p>Time: <span class="transaction-time" data-timestamp="{{ tx.timeStamp }}">{{ tx.timeStamp or 'Unavailable' }}</span></p>
+</article>
+{% else %}
+<p>No transactions found for this wallet on the selected network.</p>
 {% endfor %}
